@@ -5,7 +5,7 @@
 ![GROMACS](https://img.shields.io/badge/GROMACS-2021%2B-4b8bbe?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20GPU-black?style=flat-square)
 
-Two self-contained instances of one reproducible GROMACS workflow: hen egg-white lysozyme (PDB [1AKI](https://www.rcsb.org/structure/1AKI)) at the repository root, and the engineered PET-depolymerase cutinase LCC (PDB [6THT](https://www.rcsb.org/structure/6THT)) in [`lcc_sample/`](lcc_sample/). Each prepares its structure, equilibrates it, then runs **50 ns of conventional MD (cMD)** and **50 ns of Gaussian accelerated MD (GaMD)** from an identical starting state.
+Two self-contained instances of one reproducible GROMACS workflow: hen egg-white lysozyme (PDB [1AKI](https://www.rcsb.org/structure/1AKI)) in [`lysozyme/`](lysozyme/), and the engineered PET-depolymerase cutinase LCC (PDB [6THT](https://www.rcsb.org/structure/6THT)) in [`lcc_sample/`](lcc_sample/). Each prepares its structure, equilibrates it, then runs **50 ns of conventional MD (cMD)** and **50 ns of Gaussian accelerated MD (GaMD)** from an identical starting state.
 
 [Overview](#overview) • [Repository layout](#repository-layout) • [Requirements](#requirements) • [Configuration](#configuration) • [Running](#running) • [Simulation setup](#simulation-setup) • [Outputs](#outputs)
 
@@ -33,14 +33,19 @@ flowchart TD
 
 ```
 .
-├── run.sh              # lysozyme pipeline — run from the repository root
-├── inputs/             # .mdp and gamd.in parameter files
-├── structures/
-│   ├── 1AKI.pdb        # as deposited (waters included)
-│   └── 1AKI_clean.pdb  # protein only — used by the script
-└── lcc_sample/         # second, fully self-contained instance for LCC
-    ├── run.sh          # run from inside lcc_sample/
-    ├── inputs/         # same protocol, only the title lines differ
+├── lysozyme/               # self-contained instance for lysozyme (1AKI)
+│   ├── run.sh              # simulation pipeline — run from inside lysozyme/
+│   ├── analyze.sh          # cMD vs GaMD analysis pipeline
+│   ├── plot_comparison.py  # comparison plots & summary CSV generator
+│   ├── inputs/             # .mdp and gamd.in parameter files
+│   └── structures/
+│       ├── 1AKI.pdb        # as deposited (waters included)
+│       └── 1AKI_clean.pdb  # protein only — used by the script
+└── lcc_sample/             # second, fully self-contained instance for LCC
+    ├── run.sh              # run from inside lcc_sample/
+    ├── analyze.sh          # cMD vs GaMD analysis pipeline
+    ├── plot_comparison.py  # comparison plots & summary CSV generator
+    ├── inputs/             # same protocol, only the title lines differ
     └── structures/
         ├── 6THT.pdb        # as deposited (ligands + waters included)
         └── 6THT_apo.pdb    # protein only — used by the script
@@ -69,7 +74,7 @@ Each sample carries its own script, parameter files and structures, and writes i
 
 ## Configuration
 
-Edit the variables at the top of [`run.sh`](run.sh) before running:
+Edit the variables at the top of [`lysozyme/run.sh`](lysozyme/run.sh) before running:
 
 ```bash
 PDB="structures/1AKI_clean.pdb"   # input structure
@@ -95,9 +100,9 @@ The LCC sample has its own copy of the script at [`lcc_sample/run.sh`](lcc_sampl
 Each script must be run from its own directory, since all paths are relative:
 
 ```bash
-chmod +x run.sh lcc_sample/run.sh   # first time only
+chmod +x lysozyme/run.sh lysozyme/analyze.sh lcc_sample/run.sh lcc_sample/analyze.sh   # first time only
 
-./run.sh                            # lysozyme — repository root
+cd lysozyme && ./run.sh             # lysozyme (1AKI)
 cd lcc_sample && ./run.sh           # LCC (6THT)
 ```
 
@@ -108,7 +113,7 @@ The script prints a timestamp around each `mdrun` call so wall-clock timings are
 
 ## Simulation setup
 
-All dynamics run in a **cubic box with 1.2 nm clearance**, periodic boundary conditions, and the **TIP3P** water model. The `.mdp` files under [`inputs/`](inputs/) share the following settings:
+All dynamics run in a **cubic box with 1.2 nm clearance**, periodic boundary conditions, and the **TIP3P** water model. The `.mdp` files under [`lysozyme/inputs/`](lysozyme/inputs/) share the following settings:
 
 | Setting | Value |
 | --- | --- |
@@ -120,7 +125,7 @@ All dynamics run in a **cubic box with 1.2 nm clearance**, periodic boundary con
 | Coordinate saving | every 10 ps (whole system) |
 
 > [!NOTE]
-> The `.mdp` files under `inputs/` and [`lcc_sample/inputs/`](lcc_sample/inputs/) are identical apart from the `title` comment lines, so lysozyme and LCC are simulated under exactly the same protocol.
+> The `.mdp` files under [`lysozyme/inputs/`](lysozyme/inputs/) and [`lcc_sample/inputs/`](lcc_sample/inputs/) are identical apart from the `title` comment lines, so lysozyme and LCC are simulated under exactly the same protocol.
 
 Stages executed by `run.sh`:
 
@@ -136,7 +141,7 @@ Stages executed by `run.sh`:
 
 ### GaMD parameters
 
-Boost behaviour is controlled by [`inputs/gamd.in`](inputs/gamd.in) and [`inputs/gamd_prod.in`](inputs/gamd_prod.in):
+Boost behaviour is controlled by [`lysozyme/inputs/gamd.in`](lysozyme/inputs/gamd.in) and [`lysozyme/inputs/gamd_prod.in`](lysozyme/inputs/gamd_prod.in):
 
 | Parameter | Equilibration | Production | Meaning |
 | --- | --- | --- | --- |
@@ -153,7 +158,7 @@ The restart files (`gamd-restart.dat`, `gamd-restart-prev.dat`) generated during
 
 ## Outputs
 
-Each production stage writes into its own directory to keep cMD and GaMD artifacts separate. The LCC run produces the same set of directories under `lcc_sample/`:
+Each production stage writes into its own directory to keep cMD and GaMD artifacts separate (under `lysozyme/` or `lcc_sample/`):
 
 ```
 cMD/        md_50ns.{xtc,cpt,edr,log,gro}   # conventional MD
@@ -164,6 +169,16 @@ gamd_prod/  gamd_prod.{xtc,cpt,edr,log,gro} # GaMD production
 ```
 
 The compressed `.xtc` trajectories contain the whole system at 10 ps intervals. For quantitative comparison of free-energy landscapes, reweight the GaMD trajectories using the boost-potential output (e.g. with the [PyReweighting](https://github.com/MiaoLab20/pyreweighting) toolkit).
+
+## Analysis
+
+Each sample folder includes `analyze.sh` and `plot_comparison.py` to compare the completed `cMD/` and `gamd_prod/` trajectories. Set `GROMACS` at the top of `analyze.sh` and run it from inside the sample directory:
+
+```bash
+cd lysozyme && ./analyze.sh         # or cd lcc_sample && ./analyze.sh
+```
+
+This runs GROMACS PBC correction, backbone RMSD, per-residue C-alpha RMSF, radius of gyration, SASA, intramolecular hydrogen bonds, 2D backbone PCA, and energy extraction, then generates overlaid comparison plots and `summary.csv` under `analysis/plots/`.
 
 ## References
 
